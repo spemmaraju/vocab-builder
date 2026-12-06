@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VocabForge</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,500;6..72,700&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday learning tool: calm, confident, a little bookish
+   IDEA a living dictionary: each word is a printed entry, taken apart into its roots
+   PICTURE the entry itself; headword set huge, with a strip of root blocks spelling the word
+   COLOUR white / night ink, cobalt field, coral accent, sun-yellow for roots
+   TYPE Newsreader for headwords, Instrument Sans for everything else
+   LAYOUT cobalt capture band on top, then recent words; entry view = headword + roots, two calm columns */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#101114);--ink:light-dark(#121318,#eceef5);--mute:light-dark(#5a5f6e,#9ea3b3);
+--line:light-dark(#e3e5ec,#272a33);--card:light-dark(#f6f7fb,#181a21);
+--cob:light-dark(#1f3fd0,#2c49d8);--cobInk:#ffffff;--tint:light-dark(#e9edff,#1b2150);
+--coral:light-dark(#e8492b,#ff6e50);--sun:light-dark(#ffcf3f,#f2c233);--good:light-dark(#137a4b,#4cc48a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Instrument Sans",system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1180px;margin:0 auto;padding-inline:max(4vw,16px)}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.hw{font-family:Newsreader,Georgia,serif;letter-spacing:-.02em;line-height:1.05}
+/* top bar */
+.top{background:var(--cob);color:var(--cobInk)}
+.bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-block:12px}
+.brand{font-weight:700;font-size:18px;margin-right:auto;color:inherit;text-decoration:none;display:flex;gap:8px;align-items:center}
+.brand i{width:22px;height:22px;border-radius:5px;background:var(--sun);display:inline-block;box-shadow:inset -6px 0 0 var(--coral)}
+.nav a{color:#fff;text-decoration:none;padding:9px 14px;border-radius:999px;font-weight:600;font-size:15px;opacity:.85}
+.nav a[aria-current]{background:rgba(255,255,255,.16);opacity:1}
+.sync{font-size:13px;opacity:.8;white-space:nowrap}
+/* capture */
+.cap{padding-block:clamp(24px,5vw,56px) clamp(28px,5vw,60px)}
+.cap h1{font-size:clamp(34px,5vw,52px);margin:0 0 6px;font-weight:700;color:#fff}
+.cap p.lede{margin:0 0 22px;color:#dfe5ff;max-width:60ch}
+.capbox{background:var(--bg);color:var(--ink);border-radius:16px;padding:18px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;box-shadow:0 18px 0 -10px rgba(0,0,0,.18)}
+.capbox input{grid-column:1;font-family:Newsreader,Georgia,serif;font-size:clamp(28px,4vw,40px);border:0;border-bottom:2px solid var(--line);background:transparent;padding:4px 2px 8px;outline:none}
+.capbox input:focus{border-color:var(--cob)}
+.capbox textarea{grid-column:1/-1;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:10px 12px;font-size:16px;resize:vertical;min-height:52px}
+.capbox .go{grid-column:2;grid-row:1;align-self:center}
+.hint{grid-column:1/-1;font-size:13px;color:var(--mute);margin:-4px 0 0}
+.btn{border:0;border-radius:999px;padding:12px 20px;font-weight:600;min-height:44px;background:var(--cob);color:#fff}
+.btn.alt{background:var(--card);color:var(--ink);border:1px solid var(--line)}
+.btn.hot{background:var(--coral)}
+.btn.small{padding:7px 14px;min-height:36px;font-size:14px}
+.btn:disabled{opacity:.5;cursor:default}
+/* sections */
+main{padding-block:28px 64px}
+h2{font-size:22px;margin:0 0 14px;letter-spacing:-.01em}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-bottom:32px}
+.stats div{background:var(--bg);padding:14px 16px}
+.stats b{display:block;font-size:30px;line-height:1.1;font-variant-numeric:tabular-nums}
+.stats span{font-size:14px;color:var(--mute)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.tile{display:block;text-decoration:none;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px 16px;transition:border-color .15s}
+.tile:hover{border-color:var(--cob)}
+.tile .hw{font-size:26px;font-weight:700}
+.tile p{margin:4px 0 0;color:var(--mute);font-size:15px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:1px}
+.st-new{background:var(--sun)}.st-learning{background:var(--coral)}.st-mastered{background:var(--good)}
+.empty{border:2px dashed var(--line);border-radius:14px;padding:28px;text-align:center;color:var(--mute)}
+.empty .btn{margin:14px 6px 0}
+/* entry */
+.entry-head{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 20px;align-items:end;padding-bottom:18px;border-bottom:1px solid var(--line)}
+.entry-head .hw{font-size:clamp(48px,9vw,96px);font-weight:700;margin:0;overflow-wrap:anywhere}
+.say{display:flex;gap:10px;align-items:center;flex-wrap:wrap;color:var(--mute);font-size:17px}
+.say .pron{font-weight:600;color:var(--ink)}
+.icon{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--bg);display:inline-grid;place-items:center}
+.icon svg{width:20px;height:20px;fill:currentColor}
+.icon.on{background:var(--cob);color:#fff;border-color:var(--cob)}
+.gist{font-size:clamp(20px,2.6vw,26px);margin:16px 0 0;font-weight:500;max-width:46ch;grid-column:1/-1}
+.tags{display:flex;gap:6px;flex-wrap:wrap;grid-column:1/-1}
+.tag{font-size:13px;padding:3px 10px;border-radius:999px;background:var(--tint);white-space:nowrap}
+.roots{display:flex;flex-wrap:wrap;gap:6px;margin:22px 0 8px}
+.root{border-radius:10px;padding:10px 14px 9px;background:var(--sun);color:#1a1400;min-width:5.5em}
+.root:nth-child(3n+2){background:var(--cob);color:#fff}
+.root:nth-child(3n){background:var(--coral);color:#fff}
+.root b{display:block;font-family:Newsreader,Georgia,serif;font-size:clamp(24px,3.4vw,34px);line-height:1.1}
+.root span{font-size:14px;opacity:.9}
+.root small{display:block;font-size:12px;opacity:.75}
+.ety{color:var(--mute);max-width:70ch;margin:6px 0 0}
+.cols{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:28px;margin-top:28px}
+.blk{margin-bottom:28px}
+.blk h3{font-size:14px;margin:0 0 8px;color:var(--mute);font-weight:600}
+.blk p{margin:0 0 8px}
+.quote{border-left:4px solid var(--coral);padding:4px 0 4px 14px;font-family:Newsreader,Georgia,serif;font-size:19px}
+.quote cite{display:block;font:13px "Instrument Sans",sans-serif;color:var(--mute);font-style:normal;margin-top:4px}
+.ex{margin:0;padding:0;list-style:none}
+.ex li{padding:8px 0;border-bottom:1px solid var(--line)}
+mark{background:none;color:var(--cob);font-weight:700}
+.hook{background:var(--tint);border-radius:14px;padding:18px 18px 14px}
+.hook p{font-size:17px;margin:0 0 12px}
+.hooktabs{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.hooktabs button{border:1px solid var(--line);background:var(--bg);border-radius:999px;min-width:44px;min-height:36px;font-weight:600}
+.hooktabs button[aria-pressed=true]{background:var(--cob);color:#fff;border-color:var(--cob)}
+.syn{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 14px;margin:0}
+.syn dt{font-weight:700}.syn dd{margin:0;color:var(--mute)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:6px 12px;text-align:left;min-height:44px}
+.chip b{display:block;font-size:15px}.chip span{font-size:13px;color:var(--mute)}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+/* library */
+.lib-tools{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:16px}
+.lib-tools input{flex:1 1 220px;border:1px solid var(--line);border-radius:999px;padding:10px 16px;background:var(--card);font-size:16px}
+.seg{display:flex;gap:4px;flex-wrap:wrap}
+.seg button{border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:8px 14px;min-height:40px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.rows{border-top:1px solid var(--line)}
+.row{display:grid;grid-template-columns:minmax(8em,14em) minmax(0,1fr) auto;gap:14px;align-items:baseline;padding:12px 4px;border-bottom:1px solid var(--line);text-decoration:none;color:inherit}
+.row:hover{background:var(--card)}
+.row .hw{font-size:22px;font-weight:700}
+.row p{margin:0;color:var(--mute)}
+.row time{font-size:13px;color:var(--mute);white-space:nowrap}
+/* data */
+.panel{border:1px solid var(--line);border-radius:14px;padding:20px;margin-bottom:18px;background:var(--card)}
+.panel h3{margin:0 0 6px;font-size:18px}
+.panel p{margin:0 0 12px;color:var(--mute)}
+.panel textarea{width:100%;min-height:120px;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--bg);font:14px/1.4 ui-monospace,Menlo,monospace}
+.panel ol{margin:0 0 12px;padding-left:20px;color:var(--mute)}
+.loading{display:flex;gap:14px;align-items:center;padding:24px 0;color:var(--mute)}
+.spin{width:22px;height:22px;border-radius:50%;border:3px solid var(--tint);border-top-color:var(--cob);animation:sp 0.9s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.spin{animation:none}}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:999px;font-size:15px;z-index:9;max-width:calc(100% - 32px)}
+.manual{display:grid;gap:10px;margin-top:14px}
+.manual label{font-size:14px;color:var(--mute)}
+.manual input,.manual textarea{width:100%;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--bg);font-size:16px}
+.err{color:var(--coral)}
+[hidden]{display:none!important}
+@media(max-width:760px){.cols{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.capbox{grid-template-columns:minmax(0,1fr)}.capbox .go{grid-column:1;grid-row:auto;justify-self:start}
+.row{grid-template-columns:minmax(0,1fr) auto}.row p{grid-column:1/-1;grid-row:2}
+.entry-head{grid-template-columns:minmax(0,1fr)}.nav a{padding:8px 10px}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap bar">
+    <a class="brand" href="#home"><i></i>VocabForge</a>
+    <nav class="nav"><a href="#home" id="nav-home">Collect</a><a href="#library" id="nav-library">Library</a><a href="#data" id="nav-data">Import</a></nav>
+    <span class="sync" id="sync">Connecting…</span>
+  </div>
+  <section class="wrap cap" id="capture">
+    <h1>Found a word worth keeping?</h1>
+    <p class="lede">Type it in, and paste the sentence where you saw it if you have it. Claude writes the entry: what it means there, where it comes from, and a hook to remember it by.</p>
+    <form class="capbox" id="capform" autocomplete="off">
+      <input id="cap-word" placeholder="ephemeral" aria-label="Word" spellcheck="false" autocapitalize="off">
+      <button class="btn hot go" id="cap-go">Make entry</button>
+      <textarea id="cap-ctx" rows="2" aria-label="Where you saw it" placeholder="Optional: the sentence you saw it in, e.g. “Fame on the internet is ephemeral.” — The Atlantic"></textarea>
+    </form>
+  </section>
+</header>
+
+<main class="wrap">
+  <section id="v-home">
+    <div id="pending"></div>
+    <div class="stats" id="stats"></div>
+    <h2>Recently added</h2>
+    <div id="recent"></div>
+  </section>
+
+  <section id="v-word" hidden></section>
+
+  <section id="v-library" hidden>
+    <h2>Your library</h2>
+    <div class="lib-tools">
+      <input id="q" type="search" placeholder="Search words or meanings" aria-label="Search">
+      <div class="seg" id="filt">
+        <button data-f="all" aria-pressed="true">All</button><button data-f="new">New</button><button data-f="learning">Learning</button><button data-f="mastered">Mastered</button>
+      </div>
+    </div>
+    <div class="rows" id="rows"></div>
+  </section>
+
+  <section id="v-data" hidden>
+    <h2>Bring words in</h2>
+    <div class="panel">
+      <h3>Starter pack</h3>
+      <p>The 42 hand-written words from the original VocabForge (maverick, ephemeral, obsequious…), each with its memory hook.</p>
+      <button class="btn" id="starter">Add the starter pack</button>
+    </div>
+    <div class="panel">
+      <h3>Import from the old VocabForge</h3>
+      <p>Brings over your looked-up words and which words you’d marked Known.</p>
+      <ol>
+        <li>Open <a href="https://gist.github.com/" target="_blank" rel="noopener">gist.github.com</a> and find the secret gist “VocabForge sync data”.</li>
+        <li>Click <b>Raw</b> on <code>vocabforge-sync.json</code>, select all, copy.</li>
+        <li>Paste it below.</li>
+      </ol>
+      <textarea id="imp" aria-label="Old sync data" placeholder='{"version":1,"seenWords":[…],"knownWords":[…],"customWords":[…]}'></textarea>
+      <div class="actions"><button class="btn" id="imp-go">Import</button><span id="imp-msg"></span></div>
+    </div>
+    <div class="panel">
+      <h3>Back up</h3>
+      <p>Copies every entry as JSON, so you always have your own copy.</p>
+      <button class="btn alt" id="exp">Copy all entries</button>
+    </div>
+  </section>
+</main>
+
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const arr = v => Array.isArray(v) ? v : [];
+const DAY = 864e5;
+const slug = w => 'w-' + String(w).toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const SPEAK = '<svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 4V5L7 9H3zm13.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg>';
+
+const W = new Map();
+let wordsCol = null, mode = 'loading', sample = null, tts = null, filter = 'all', pending = null;
+
+// ---------- storage ----------
+function status(w) {
+  const s = w.srs || {};
+  if (!s.reps) return 'new';
+  return (s.ivl || 0) >= 21 ? 'mastered' : 'learning';
+}
+function freshSrs() { return { state: 'new', due: Date.now(), ivl: 0, ease: 2.5, reps: 0, lapses: 0 }; }
+function saveLocal() { try { localStorage.setItem('vf2_words', JSON.stringify([...W.values()])); } catch {} }
+function loadLocal() { try { arr(JSON.parse(localStorage.getItem('vf2_words') || '[]')).forEach(w => w && w.id && W.set(w.id, w)); } catch {} }
+
+const writing = new Map();
+async function put(w) {
+  W.set(w.id, w); render();
+  if (mode !== 'cloud') { saveLocal(); return; }
+  const prev = writing.get(w.id) || Promise.resolve();
+  const next = prev.catch(() => {}).then(() => wordsCol.doc(w.id).set(JSON.parse(JSON.stringify(w))));
+  writing.set(w.id, next);
+  try { await next; } catch (e) { toast(e.code === 'quota_exceeded' ? 'Storage is full — could not save.' : 'Could not save "' + w.word + '". Try again.'); }
+}
+async function putMany(list) {
+  list.forEach(w => W.set(w.id, w)); render();
+  if (mode !== 'cloud') { saveLocal(); return; }
+  for (const w of list) { try { await wordsCol.doc(w.id).set(JSON.parse(JSON.stringify(w))); } catch (e) { toast('Some words did not save.'); break; } }
+}
+async function remove(id) {
+  W.delete(id); render();
+  if (mode === 'cloud') { try { await wordsCol.doc(id).delete(); } catch { toast('Could not delete.'); } } else saveLocal();
+}
+
+function setSync(t) { $('#sync').textContent = t; }
+
+async function connect() {
+  const c = window.claude;
+  if (!c?.use) { mode = 'local'; loadLocal(); setSync('Saved on this device'); render(); return; }
+  c.use('sample').then(s => { sample = s; });
+  c.use('tts').then(t => { tts = t; render(); });
+  const [db, user] = await Promise.all([c.use('db'), c.use('user')]);
+  const uid = user ? await user.id() : null;
+  if (!db || !uid) { mode = 'local'; loadLocal(); setSync('Saved on this device'); render(); return; }
+  wordsCol = db.doc('data/users/' + uid + '/lexicon').collection('words');
+  const timer = setTimeout(() => setSync('Can’t reach your library yet…'), 10000);
+  wordsCol.onSnapshot(snap => {
+    if (!snap.metadata.fromCache) clearTimeout(timer);
+    mode = 'cloud';
+    W.clear(); snap.docs.forEach(d => W.set(d.id, d.data()));
+    setSync(snap.metadata.fromCache ? 'Syncing…' : 'Synced across your devices');
+    render();
+  }, e => { clearTimeout(timer); setSync('Offline — changes may not save'); });
+}
+
+// ---------- Claude ----------
+const ENTRY_SHAPE = `{
+ "found": true,                       // false if this is not a real English word or phrase
+ "suggest": [],                       // if found is false: up to 3 likely intended words
+ "word": "ephemeral",                 // headword as normally written
+ "pron": "ih-FEM-er-ul",              // simple respelling, stressed syllable in CAPS
+ "ipa": "/ɪˈfɛm(ə)rəl/",
+ "pos": ["adjective"],
+ "gist": "lasting a very short time",  // plain meaning, at most 10 words
+ "definition": "One or two precise sentences.",
+ "contextMeaning": "",                // if a sentence was given: what it means THERE, one sentence; else ""
+ "register": "formal",                // everyday | formal | literary | technical | informal | archaic
+ "tone": "neutral",                   // positive | negative | neutral connotation
+ "roots": [{"part":"ephem","meaning":"lasting a day","lang":"Greek"},{"part":"-al","meaning":"relating to","lang":"Latin"}],
+ "etymology": "One or two sentences: the origin story.",
+ "family": [{"word":"ephemera","gloss":"things meant to last briefly"}],   // 3-5 words sharing a root
+ "synonyms": [{"word":"fleeting","diff":"how it differs, at most 15 words"}], // the 3 nearest
+ "antonyms": ["enduring"],
+ "mnemonics": ["...", "...", "..."],  // see rules
+ "examples": ["...", "...", "..."],
+ "difficulty": 3                      // 1 common .. 5 rare
+}`;
+function entryPrompt(word, ctx) {
+  return `You are a lexicographer and memory coach writing an entry for one learner's personal vocabulary notebook.
+Word: "${word}"
+${ctx ? `Where the learner met it: "${ctx}"` : 'No context sentence was given.'}
+
+Reply with only one JSON object in exactly this shape (comments explain fields; do not include comments):
+${ENTRY_SHAPE}
+
+Rules:
+- roots: the meaningful parts in order, so that together they spell the word. Use [] if there are no clear parts.
+- mnemonics: three different memory hooks, 2-3 sentences each. 1) the true origin story if it is memorable, otherwise a vivid scene. 2) an exaggerated, specific mental image tied to the word's sound. 3) a sound-alike keyword link. Make each concrete and a little surprising; never generic.
+- examples: three natural sentences from different settings (work, news, everyday life); vary the word form.
+- Be accurate. If unsure about an etymology, say so briefly rather than invent.`;
+}
+async function askClaude(prompt, opts) {
+  if (!sample && window.claude?.use) sample = await window.claude.use('sample');
+  if (!sample) throw { code: 'not_granted' };
+  return sample.json(prompt, opts);
+}
+const errText = e => ({
+  not_granted: 'Claude isn’t enabled for this page, so you can add it by hand below.',
+  sampling_disabled: 'Claude isn’t available on this account, so you can add it by hand below.',
+  rate_limited: 'You’ve hit a usage limit for now. Try again in a little while, or add it by hand.',
+  refused: 'Claude declined that one. Try rephrasing, or add it by hand.',
+  invalid_json: 'Claude’s answer came back garbled. Try again.',
+  session_expired: 'Please sign in to Claude again.',
+})[e?.code] || 'Something went wrong reaching Claude. Try again.';
+
+function clean(d, word, ctx, base) {
+  const s = v => typeof v === 'string' ? v.trim() : '';
+  const w = base ? { ...base } : { id: slug(s(d.word) || word), created: Date.now(), srs: freshSrs(), pick: 0 };
+  Object.assign(w, {
+    word: s(d.word) || word, pron: s(d.pron), ipa: s(d.ipa), pos: arr(d.pos).map(String).slice(0, 4),
+    gist: s(d.gist), definition: s(d.definition), register: s(d.register), tone: s(d.tone),
+    roots: arr(d.roots).filter(r => r && r.part).slice(0, 6).map(r => ({ part: s(r.part), meaning: s(r.meaning), lang: s(r.lang) })),
+    etymology: s(d.etymology),
+    family: arr(d.family).filter(f => f && f.word).slice(0, 6).map(f => ({ word: s(f.word), gloss: s(f.gloss) })),
+    synonyms: arr(d.synonyms).filter(f => f && f.word).slice(0, 4).map(f => ({ word: s(f.word), diff: s(f.diff) })),
+    antonyms: arr(d.antonyms).map(String).slice(0, 4),
+    examples: arr(d.examples).map(String).slice(0, 4),
+    difficulty: Number(d.difficulty) || 3, enriched: true,
+  });
+  const hooks = arr(d.mnemonics).map(String).filter(Boolean);
+  w.mnemonics = base?.mnemonics?.length ? [...base.mnemonics, ...hooks].slice(0, 8) : hooks;
+  if (ctx) { w.context = ctx; w.contextMeaning = s(d.contextMeaning); }
+  else if (!base) w.context = '';
+  if (!base) w.source = 'claude';
+  return w;
+}
+
+async function capture(word, ctx) {
+  word = word.trim().replace(/\s+/g, ' ');
+  if (!word) { $('#cap-word').focus(); return; }
+  const existing = W.get(slug(word));
+  if (existing && !ctx) { location.hash = existing.id; toast('Already in your library'); return; }
+  location.hash = 'home';
+  pending = { word, ctx, busy: true };
+  render(); $('#pending').scrollIntoView({ block: 'nearest' });
+  try {
+    const d = await askClaude(entryPrompt(word, ctx));
+    if (d.found === false) { pending = { word, ctx, notFound: true, suggest: arr(d.suggest).map(String).slice(0, 3) }; render(); return; }
+    const w = clean(d, word, ctx, existing);
+    pending = null; $('#cap-word').value = ''; $('#cap-ctx').value = '';
+    await put(w);
+    location.hash = w.id;
+  } catch (e) { pending = { word, ctx, error: errText(e), manual: ['not_granted', 'sampling_disabled', 'rate_limited'].includes(e?.code) }; render(); }
+}
+
+async function moreHooks(w, btn) {
+  btn.disabled = true; btn.textContent = 'Thinking…';
+  try {
+    const out = await askClaude(`Write 3 NEW memory hooks for the English word "${w.word}" (${w.gist || w.definition}). Each 2-3 sentences, concrete, surprising, and different from these existing ones:\n${(w.mnemonics || []).map(m => '- ' + m).join('\n')}\nReply with only a JSON array of 3 strings.`, { cache: false });
+    const hooks = arr(out).map(String).filter(Boolean);
+    if (!hooks.length) throw { code: 'invalid_json' };
+    const n = { ...w, mnemonics: [...(w.mnemonics || []), ...hooks].slice(-9) };
+    n.pick = n.mnemonics.length - hooks.length;
+    await put(n);
+  } catch (e) { toast(errText(e)); btn.disabled = false; btn.textContent = 'New ideas'; }
+}
+
+async function enrich(w, btn) {
+  btn.disabled = true; btn.textContent = 'Claude is writing…';
+  try { await put(clean(await askClaude(entryPrompt(w.word, w.context)), w.word, w.context, w)); }
+  catch (e) { toast(errText(e)); btn.disabled = false; btn.textContent = 'Fill in with Claude'; }
+}
+
+function speak(text, btn) {
+  if (!tts) return;
+  btn?.classList.add('on');
+  tts.speak(text).catch(() => {}).finally(() => btn?.classList.remove('on'));
+}
+
+// ---------- views ----------
+function hl(sentence, word) {
+  const stem = word.toLowerCase().replace(/(e|y|s)$/, '').slice(0, Math.max(4, word.length - 2));
+  const re = new RegExp('\\b(' + stem.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\w*)', 'gi');
+  return esc(sentence).replace(re, '<mark>$1</mark>');
+}
+const sorted = () => [...W.values()].sort((a, b) => (b.created || 0) - (a.created || 0));
+
+function renderHome() {
+  const all = [...W.values()], now = Date.now();
+  const n = k => all.filter(w => status(w) === k).length;
+  $('#stats').innerHTML = [
+    [all.length, all.length === 1 ? 'word collected' : 'words collected'],
+    [all.filter(w => (w.created || 0) > now - 7 * DAY).length, 'added this week'],
+    [n('learning') + n('new'), 'still learning'],
+    [n('mastered'), 'mastered'],
+  ].map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join('');
+  const p = pending;
+  $('#pending').innerHTML = !p ? '' : p.busy
+    ? `<div class="loading"><div class="spin"></div><div>Claude is writing the entry for <b>${esc(p.word)}</b>… this takes a few seconds.</div></div>`
+    : `<div class="panel"><h3>${esc(p.word)}</h3>
+       ${p.notFound ? `<p>That doesn’t look like an English word.${p.suggest.length ? ' Did you mean:' : ''}</p><div class="chips">${p.suggest.map(s => `<button class="chip" data-cap="${esc(s)}"><b>${esc(s)}</b></button>`).join('')}</div>` : `<p class="err">${esc(p.error)}</p>`}
+       <div class="actions">${p.notFound ? '' : '<button class="btn small" id="retry">Try again</button>'}<button class="btn small alt" id="man">Add it by hand</button><button class="btn small alt" id="dismiss">Dismiss</button></div>
+       <form class="manual" id="manform" hidden>
+         <label for="m-gist">Meaning</label><input id="m-gist" required>
+         <label for="m-hook">Memory hook (optional)</label><textarea id="m-hook" rows="2"></textarea>
+         <div><button class="btn small">Save word</button></div>
+       </form></div>`;
+  const words = sorted().slice(0, 12);
+  $('#recent').innerHTML = words.length
+    ? `<div class="grid">${words.map(w => `<a class="tile" href="#${esc(w.id)}"><div class="hw">${esc(w.word)}</div><p><span class="dot st-${status(w)}"></span>${esc(w.gist || w.definition || '').slice(0, 90)}</p></a>`).join('')}</div>`
+    : `<div class="empty">Your library is empty. Add a word above, or start with words that are ready to go.<br><button class="btn" data-go="starter">Add the 42-word starter pack</button><a class="btn alt" href="#data" style="text-decoration:none;display:inline-block">Import old progress</a></div>`;
+}
+
+function renderWord(id) {
+  const w = W.get(id), el = $('#v-word');
+  if (!w) { el.innerHTML = mode === 'loading' ? '<div class="loading"><div class="spin"></div>Opening your library…</div>' : '<div class="empty">That word isn’t in your library. <a href="#home">Back to collecting</a></div>'; return; }
+  const hooks = arr(w.mnemonics), pick = Math.min(w.pick || 0, Math.max(0, hooks.length - 1));
+  const tags = [...arr(w.pos), w.register, w.tone && w.tone !== 'neutral' ? w.tone + ' tone' : ''].filter(Boolean);
+  el.innerHTML = `
+  <div class="entry-head">
+    <h1 class="hw">${esc(w.word)}</h1>
+    <div class="say">${tts ? `<button class="icon" id="sp-word" aria-label="Hear it">${SPEAK}</button>` : ''}<span class="pron">${esc(w.pron)}</span><span>${esc(w.ipa)}</span></div>
+    ${w.gist ? `<p class="gist">${esc(w.gist)}</p>` : ''}
+    <div class="tags">${tags.map(t => `<span class="tag">${esc(t)}</span>`).join('')}<span class="tag"><span class="dot st-${status(w)}"></span>${status(w)}</span></div>
+  </div>
+  ${w.roots?.length ? `<div class="roots" aria-label="Word parts">${w.roots.map(r => `<div class="root"><b>${esc(r.part)}</b><span>${esc(r.meaning)}</span><small>${esc(r.lang)}</small></div>`).join('')}</div>` : ''}
+  ${w.etymology ? `<p class="ety">${esc(w.etymology)}</p>` : ''}
+  ${!w.enriched ? `<div class="actions" style="margin-top:14px"><button class="btn" id="enrich">Fill in with Claude</button><span style="color:var(--mute);font-size:14px;align-self:center">Adds word parts, shades of meaning, more hooks.</span></div>` : ''}
+  <div class="cols">
+    <div>
+      <div class="blk"><h3>Meaning</h3><p>${esc(w.definition)}</p></div>
+      ${w.context ? `<div class="blk"><h3>Where you found it</h3><div class="quote">${hl(w.context, w.word)}</div>${w.contextMeaning ? `<p style="margin-top:8px">${esc(w.contextMeaning)}</p>` : ''}</div>` : ''}
+      ${w.examples?.length ? `<div class="blk"><h3>In use</h3><ul class="ex">${w.examples.map(x => `<li>${hl(x, w.word)}</li>`).join('')}</ul></div>` : ''}
+      ${w.synonyms?.length ? `<div class="blk"><h3>Close, but not the same</h3><dl class="syn">${w.synonyms.map(s => `<dt>${esc(s.word)}</dt><dd>${esc(s.diff)}</dd>`).join('')}</dl>${w.antonyms?.length ? `<p style="margin-top:10px;color:var(--mute)">Opposites: ${w.antonyms.map(esc).join(', ')}</p>` : ''}</div>` : ''}
+    </div>
+    <div>
+      <div class="blk"><h3>Memory hook</h3><div class="hook">
+        <p>${hooks.length ? esc(hooks[pick]) : 'No hook yet.'}</p>
+        <div class="hooktabs">${hooks.map((_, i) => `<button data-pick="${i}" aria-pressed="${i === pick}" aria-label="Hook ${i + 1}">${i + 1}</button>`).join('')}
+        <button class="btn small alt" id="more" style="margin-left:auto">New ideas</button></div>
+        <p style="font-size:13px;color:var(--mute);margin:10px 0 0">The hook you pick is the one shown in reviews.</p>
+      </div></div>
+      ${w.family?.length ? `<div class="blk"><h3>Same roots</h3><div class="chips">${w.family.map(f => `<button class="chip" data-cap="${esc(f.word)}" title="Add to library"><b>${esc(f.word)}</b><span>${esc(f.gloss)}</span></button>`).join('')}</div><p style="font-size:13px;color:var(--mute);margin-top:6px">Tap one to add it.</p></div>` : ''}
+      <div class="blk"><h3>Manage</h3><div class="actions"><button class="btn small alt" id="regen">Rewrite entry</button><button class="btn small alt" id="del">Delete</button></div></div>
+    </div>
+  </div>`;
+  el.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => put({ ...w, pick: +b.dataset.pick }));
+  $('#more').onclick = e => moreHooks(w, e.currentTarget);
+  if ($('#enrich')) $('#enrich').onclick = e => enrich(w, e.currentTarget);
+  $('#regen').onclick = e => enrich(w, e.currentTarget);
+  if ($('#sp-word')) $('#sp-word').onclick = e => speak(w.word, e.currentTarget);
+  $('#del').onclick = e => {
+    const b = e.currentTarget;
+    if (b.dataset.sure) { remove(w.id); location.hash = 'library'; toast('Deleted ' + w.word); }
+    else { b.dataset.sure = 1; b.textContent = 'Tap again to delete'; b.classList.add('hot'); }
+  };
+}
+
+function renderLibrary() {
+  const q = $('#q').value.trim().toLowerCase();
+  const list = sorted().filter(w => (filter === 'all' || status(w) === filter) && (!q || (w.word + ' ' + (w.gist || '') + ' ' + (w.definition || '')).toLowerCase().includes(q)));
+  $('#rows').innerHTML = list.length ? list.map(w => `<a class="row" href="#${esc(w.id)}"><span class="hw">${esc(w.word)}</span><p><span class="dot st-${status(w)}"></span>${esc(w.gist || w.definition || '').slice(0, 120)}</p><time>${w.created ? new Date(w.created).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : ''}</time></a>`).join('')
+    : `<div class="empty" style="margin-top:16px">${W.size ? 'No words match.' : 'Nothing here yet.'}</div>`;
+}
+
+function render() {
+  const h = (location.hash || '#home').slice(1);
+  const view = h.startsWith('w-') ? 'word' : ['library', 'data'].includes(h) ? h : 'home';
+  ['home', 'word', 'library', 'data'].forEach(v => $('#v-' + v).hidden = v !== view);
+  ['home', 'library', 'data'].forEach(v => $('#nav-' + v).toggleAttribute('aria-current', v === view));
+  $('#capture').hidden = view !== 'home';
+  if (view === 'home') renderHome();
+  if (view === 'word') renderWord(h);
+  if (view === 'library') renderLibrary();
+}
+
+// ---------- import ----------
+let starterCache = null;
+async function starter() {
+  if (!starterCache) starterCache = await fetch('starter.json').then(r => r.json());
+  return starterCache;
+}
+function fromOld(o, extra = {}) {
+  return {
+    id: slug(o.word), word: o.word, pron: o.pron || o.pronunciation || '', ipa: '', pos: arr(o.pos || o.partOfSpeech).filter(p => p !== 'unknown'),
+    gist: '', definition: o.definition || '', etymology: o.etymology || '', roots: [], family: [], synonyms: [], antonyms: [],
+    mnemonics: (o.mnemonic && !o.mnemonic.startsWith('(No mnemonic')) ? [o.mnemonic] : [], pick: 0,
+    examples: arr(o.examples), context: '', enriched: false, created: Date.now(), srs: freshSrs(), ...extra,
+  };
+}
+async function addStarter(btn) {
+  if (btn) btn.disabled = true;
+  try {
+    const list = (await starter()).filter(o => !W.has(slug(o.word))).map((o, i) => fromOld(o, { source: 'starter', created: Date.now() - i }));
+    await putMany(list);
+    toast(list.length ? `Added ${list.length} words` : 'You already have all of them');
+  } catch { toast('Could not load the starter pack'); }
+  if (btn) btn.disabled = false;
+}
+async function importOld() {
+  const msg = $('#imp-msg');
+  let d; try { d = JSON.parse($('#imp').value); } catch { msg.textContent = 'That isn’t valid JSON — copy the whole Raw file.'; msg.className = 'err'; return; }
+  const known = new Set(arr(d.knownWords)), seen = new Set(arr(d.seenWords));
+  const st = await starter().catch(() => []);
+  const byOldId = new Map([...st.map(o => [o.id, o]), ...arr(d.customWords).map(o => [o.id, o])]);
+  const now = Date.now(), out = [];
+  byOldId.forEach((o, oldId) => {
+    if (!o?.word) return;
+    const isCustom = arr(d.customWords).some(c => c.id === oldId);
+    if (!isCustom && !seen.has(oldId) && !known.has(oldId)) return;
+    if (W.has(slug(o.word))) return;
+    const srs = known.has(oldId) ? { state: 'review', due: now + (7 + Math.floor(Math.random() * 14)) * DAY, ivl: 21, ease: 2.5, reps: 3, lapses: 0 }
+      : seen.has(oldId) ? { state: 'learning', due: now, ivl: 1, ease: 2.5, reps: 1, lapses: 0 } : freshSrs();
+    out.push(fromOld(o, { source: isCustom ? 'import' : 'starter', srs, created: now - out.length }));
+  });
+  await putMany(out);
+  msg.className = ''; msg.textContent = out.length ? `Imported ${out.length} words.` : 'Nothing new to import.';
+}
+
+// ---------- misc ----------
+let tt;
+function toast(t) {
+  let el = $('.toast'); if (!el) { el = document.createElement('div'); el.className = 'toast'; el.setAttribute('role', 'status'); document.body.append(el); }
+  el.textContent = t; el.hidden = false; clearTimeout(tt); tt = setTimeout(() => el.hidden = true, 2800);
+}
+
+$('#capform').addEventListener('submit', e => { e.preventDefault(); capture($('#cap-word').value, $('#cap-ctx').value.trim()); });
+$('#q').addEventListener('input', renderLibrary);
+$('#filt').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; filter = b.dataset.f; $('#filt').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); renderLibrary(); });
+$('#starter').onclick = e => addStarter(e.currentTarget);
+$('#imp-go').onclick = importOld;
+$('#exp').onclick = async () => { try { await navigator.clipboard.writeText(JSON.stringify(sorted(), null, 1)); toast(`Copied ${W.size} entries`); } catch { toast('Copy was blocked by the browser'); } };
+document.addEventListener('click', e => {
+  const c = e.target.closest('[data-cap]'); if (c) { $('#cap-word').value = c.dataset.cap; $('#cap-ctx').value = ''; capture(c.dataset.cap, ''); return; }
+  if (e.target.closest('[data-go=starter]')) { addStarter(e.target.closest('button')); return; }
+  const id = e.target.id;
+  if (id === 'retry' && pending) capture(pending.word, pending.ctx);
+  if (id === 'dismiss') { pending = null; render(); }
+  if (id === 'man') { $('#manform').hidden = false; $('#m-gist').focus(); }
+});
+document.addEventListener('submit', e => {
+  if (e.target.id !== 'manform') return;
+  e.preventDefault();
+  const word = pending.word, hook = $('#m-hook').value.trim();
+  put({ ...fromOld({ word, definition: $('#m-gist').value.trim(), mnemonic: hook }), gist: $('#m-gist').value.trim(), context: pending.ctx || '', source: 'manual' });
+  pending = null; $('#cap-word').value = ''; $('#cap-ctx').value = ''; location.hash = slug(word);
+});
+window.addEventListener('hashchange', () => {
+  const h = location.hash.slice(1);
+  if (h.startsWith('add-')) { const w = h.slice(4).replace(/-/g, ' '); $('#cap-word').value = w; capture(w, ''); return; }
+  render(); window.scrollTo(0, 0);
+});
+
+render();
+connect();
+const h0 = location.hash.slice(1);
+if (h0.startsWith('add-')) { const w = h0.slice(4).replace(/-/g, ' '); $('#cap-word').value = w; setTimeout(() => capture(w, ''), 300); }
+}
+</script>
+</body>
+</html>
