@@ -13,6 +13,16 @@ Then open **http://localhost:5000** in your browser.
 
 > No dependencies needed — uses Python's built-in `http.server`.
 
+## On your phone (Home Screen app)
+
+VocabForge installs as a Home Screen app once it's served over https (for example from Vercel):
+
+1. Open the app's address in Safari on your iPhone.
+2. Tap **Share → Add to Home Screen**.
+3. Open it from the new icon: it runs full screen, and Learn, Quiz and Ledger work offline.
+
+The Home Screen app keeps its own saved data, separate from Safari, so paste your GitHub sync token into **Settings → Cross-Device Sync** inside the app once to pull your words.
+
 ---
 
 ## Features
@@ -89,6 +99,9 @@ vocab-builder/
 ├── index.html       # App shell
 ├── styles.css       # Dark theme styles
 ├── server.py        # Local HTTP server + API proxy (no dependencies)
+├── manifest.webmanifest  # Home Screen app name, icon and full-screen setting
+├── sw.js            # Service worker: offline copy of the app
+├── icons/           # App icons (Home Screen, 192px, 512px)
 ├── js/
 │   ├── data.js      # 35 pre-built words with mnemonics
 │   └── app.js       # All application logic
