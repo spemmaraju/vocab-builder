@@ -1,5 +1,5 @@
 // VocabForge — Pre-built Word Database
-// 35 GRE-level words with etymologies, mnemonics, and examples
+// GRE-level words with etymologies, mnemonics, and examples
 
 const WORD_DATABASE = [
   {
@@ -884,6 +884,25 @@ const WORD_DATABASE = [
     ],
     difficulty: "hard",
     category: "character / behavior"
+  },
+  {
+    id: "phlegmatic",
+    word: "Phlegmatic",
+    pronunciation: "fleg-MAT-ik",
+    partOfSpeech: ["adjective"],
+    definition: "Having an unemotional, calm and stolid temperament; hard to excite or rattle, sometimes to the point of seeming sluggish or indifferent.",
+    forms: {
+      adjective: "phlegmatic",
+      adverb: "phlegmatically"
+    },
+    etymology: "From Greek 'phlegmatikos', from 'phlegma' (phlegm, inflammation; from 'phlegein', to burn). In ancient and medieval medicine, phlegm was one of the four bodily humours, and a person ruled by it was thought to be cool, slow and unexcitable. The 'ph' is pronounced as 'f', and the 'g' is sounded in 'phlegmatic' even though it is silent in 'phlegm'.",
+    mnemonic: "Picture a man so full of PHLEGM that it has cooled him down like a glacier: while the office burns around him, he sits with a cold, a box of tissues and a cup of tea, totally unbothered. Too much PHLEGM makes you PHLEGMATIC: cool, slow and impossible to rattle.",
+    examples: [
+      "Even when the market dropped 8% before lunch, the phlegmatic portfolio manager simply refilled his coffee and kept reading.",
+      "She took the news of the flight cancellation phlegmatically, opened her book, and settled in for a long night at the gate."
+    ],
+    difficulty: "hard",
+    category: "character / personality"
   }
 ];
 

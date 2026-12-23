@@ -18,6 +18,7 @@ let state = {
   currentWordIndex: 0,
   seenWords: new Set(),
   knownWords: new Set(),
+  knownChangedAt: {},   // { wordId: ms timestamp of the last Known/learning change }
   customWords: [],      // words added via API lookup
   quizScores: {},       // { wordId: { correct: 0, incorrect: 0 } }
   totalXP: 0,
@@ -51,6 +52,7 @@ function saveState() {
       currentWordIndex: state.currentWordIndex,
       seenWords: [...state.seenWords],
       knownWords: [...state.knownWords],
+      knownChangedAt: state.knownChangedAt,
       customWords: state.customWords,
       quizScores: state.quizScores,
       totalXP: state.totalXP,
@@ -69,6 +71,7 @@ function loadState() {
     state.currentWordIndex = saved.currentWordIndex || 0;
     state.seenWords = new Set(saved.seenWords || []);
     state.knownWords = new Set(saved.knownWords || []);
+    state.knownChangedAt = saved.knownChangedAt || {};
     state.customWords = saved.customWords || [];
     state.quizScores = saved.quizScores || {};
     state.totalXP = saved.totalXP || 0;
@@ -125,11 +128,14 @@ async function resolveGistId(token, gistBody) {
 async function syncPush() {
   const token = getSyncToken();
   if (!token) return;
+  // Merge what other devices saved first, so this push doesn't overwrite it.
+  if (getSyncGistId()) await syncPull();
   const payload = {
     version: 1,
     lastUpdated: new Date().toISOString(),
     seenWords:    [...state.seenWords],
     knownWords:   [...state.knownWords],
+    knownChangedAt: state.knownChangedAt,
     customWords:  state.customWords,
     totalXP:      state.totalXP,
     globalStreak: state.globalStreak,
@@ -187,14 +193,11 @@ async function syncPull() {
     const remote  = JSON.parse(content);
     // Merge: union of sets, max of numbers
     (remote.seenWords  || []).forEach(w => state.seenWords.add(w));
-    (remote.knownWords || []).forEach(w => state.knownWords.add(w));
+    mergeKnownWords(remote);
     if ((remote.totalXP      || 0) > state.totalXP)      state.totalXP      = remote.totalXP;
     if ((remote.globalStreak || 0) > state.globalStreak) state.globalStreak = remote.globalStreak;
     // Merge custom words by id
-    if (remote.customWords?.length) {
-      const localIds = new Set(state.customWords.map(w => w.id));
-      remote.customWords.forEach(w => { if (!localIds.has(w.id)) state.customWords.push(w); });
-    }
+    mergeCustomWords(remote.customWords || []);
     // Merge quiz scores (take max of correct/incorrect per word)
     Object.entries(remote.quizScores || {}).forEach(([id, sc]) => {
       if (!state.quizScores[id]) state.quizScores[id] = { correct: 0, incorrect: 0 };
@@ -205,6 +208,33 @@ async function syncPull() {
     setSyncStatus('✓ Synced ' + new Date().toLocaleTimeString(), 'var(--accent-teal)');
     return true;
   } catch { setSyncStatus('⚠ Sync error — check network', '#e25555'); return false; }
+}
+
+// Known status: the most recent change wins, so un-marking a word carries to other devices.
+// Changes saved before timestamps existed fall back to the old rule: known anywhere = known.
+function mergeKnownWords(remote) {
+  const remoteKnown = new Set(remote.knownWords || []);
+  const remoteAt = remote.knownChangedAt || {};
+  const ids = new Set([...remoteKnown, ...Object.keys(remoteAt)]);
+  ids.forEach(id => {
+    const localTs = state.knownChangedAt[id] || 0;
+    const remoteTs = remoteAt[id] || 0;
+    if (remoteTs > localTs) {
+      if (remoteKnown.has(id)) state.knownWords.add(id); else state.knownWords.delete(id);
+      state.knownChangedAt[id] = remoteTs;
+    } else if (!remoteTs && !localTs && remoteKnown.has(id)) {
+      state.knownWords.add(id);
+    }
+  });
+}
+
+// Custom words: new ones are added, and an edited entry replaces the older copy.
+function mergeCustomWords(remoteWords) {
+  remoteWords.forEach(w => {
+    const idx = state.customWords.findIndex(l => l.id === w.id);
+    if (idx === -1) state.customWords.push(w);
+    else if ((w.updatedAt || 0) > (state.customWords[idx].updatedAt || 0)) state.customWords[idx] = w;
+  });
 }
 
 function initSyncView() {
@@ -387,6 +417,7 @@ function initLearnView() {
 
   document.getElementById('btn-mark-known').addEventListener('click', () => {
     const word = getAllWords()[state.currentWordIndex];
+    state.knownChangedAt[word.id] = Date.now();
     if (state.knownWords.has(word.id)) {
       state.knownWords.delete(word.id);
       showToast(`"${word.word}" moved back to learning`, '');
@@ -858,16 +889,20 @@ async function lookupWord(word) {
     </div>`;
 
   try {
-    // Both are free, no key, CORS-enabled — fire in parallel for speed
-    const [dictResult, wiktResult] = await Promise.allSettled([
+    // Dictionary and Wiktionary are free and keyless; Claude runs too when a passcode is saved.
+    const passcode = getEntryPasscode();
+    const [dictResult, wiktResult, claudeResult] = await Promise.allSettled([
       fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(word)}`)
         .then(r => { if (!r.ok) throw new Error('Word not found — check spelling or try manual entry below.'); return r.json(); }),
-      fetchWiktionaryEtymology(word)
+      fetchWiktionaryEtymology(word),
+      passcode ? fetchClaudeEntry(word, passcode) : Promise.resolve(null)
     ]);
 
-    if (dictResult.status === 'rejected') throw new Error(dictResult.reason?.message || 'Word not found.');
+    const claudeEntry = claudeResult.status === 'fulfilled' ? claudeResult.value : null;
+    if (claudeResult.status === 'rejected') showToast(claudeResult.reason?.message || 'Claude entry unavailable', 'error');
+    if (dictResult.status === 'rejected' && !claudeEntry) throw new Error(dictResult.reason?.message || 'Word not found.');
     const wiktEtym = wiktResult.status === 'fulfilled' ? wiktResult.value : '';
-    renderLookupForm(word, dictResult.value, wiktEtym);
+    renderLookupForm(word, dictResult.status === 'fulfilled' ? dictResult.value : null, wiktEtym, claudeEntry);
 
   } catch (err) {
     resultEl.innerHTML = `
@@ -878,6 +913,45 @@ async function lookupWord(word) {
       </div>`;
     document.getElementById('btn-manual-entry').addEventListener('click', () => renderManualEntry(word));
   }
+}
+
+// ─── Claude entries (server function at /api/entry; the API key stays on the server) ───
+const ENTRY_PASSCODE_KEY = 'vf_entry_passcode';
+function getEntryPasscode() { return localStorage.getItem(ENTRY_PASSCODE_KEY) || ''; }
+
+async function fetchClaudeEntry(word, passcode) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 60000);
+  try {
+    const resp = await fetch('api/entry', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ word, passcode }),
+      signal: controller.signal
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || !data.entry) throw new Error(data.error || 'Claude entry unavailable right now.');
+    return data.entry;
+  } catch (err) {
+    if (err.name === 'AbortError') throw new Error('Claude took too long. The dictionary entry is shown instead.');
+    throw err;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+function initEntrySettings() {
+  const input = document.getElementById('entry-passcode');
+  const btn = document.getElementById('btn-entry-save');
+  const hint = document.getElementById('entry-status');
+  if (!input || !btn) return;
+  if (getEntryPasscode()) hint.textContent = 'Passcode saved. Lookups include a full entry from Claude.';
+  btn.addEventListener('click', () => {
+    const val = input.value.trim();
+    if (val) localStorage.setItem(ENTRY_PASSCODE_KEY, val); else localStorage.removeItem(ENTRY_PASSCODE_KEY);
+    input.value = '';
+    hint.textContent = val ? 'Passcode saved. Lookups include a full entry from Claude.' : 'Passcode removed. Lookups use the dictionary only.';
+  });
 }
 
 // Free etymology from Wiktionary — no key, CORS-enabled via origin=* param
@@ -937,6 +1011,7 @@ async function fetchWiktionaryEtymology(word) {
 }
 
 function parseDictionaryData(data) {
+  if (!data) return { phonetic: '', partsOfSpeech: [], fullDefinition: '', examples: [], forms: {}, origin: '' };
   const entry = data[0];
   const phonetic = entry.phonetic ||
     (entry.phonetics || []).find(p => p.text)?.text || '';
@@ -957,14 +1032,26 @@ function parseDictionaryData(data) {
   return { phonetic, partsOfSpeech, fullDefinition, examples, forms, origin };
 }
 
-function renderLookupForm(word, data, wiktEtym = '') {
+function renderLookupForm(word, data, wiktEtym = '', claude = null) {
   const resultEl = document.getElementById('lookup-result');
-  const { phonetic, partsOfSpeech, fullDefinition, examples, forms, origin } = parseDictionaryData(data);
+  let { phonetic, partsOfSpeech, fullDefinition, examples, forms, origin } = parseDictionaryData(data);
   const wordId = `lookup_${word.toLowerCase().replace(/\s+/g, '_')}`;
 
   // Best available etymology — dict origin beats Wiktionary (usually shorter & cleaner)
-  const autoEtym = origin || wiktEtym;
-  const etymSource = origin ? '📖 dictionary' : (wiktEtym ? '📚 Wiktionary' : '');
+  let autoEtym = origin || wiktEtym;
+  let etymSource = origin ? '📖 dictionary' : (wiktEtym ? '📚 Wiktionary' : '');
+  let autoMnemonic = '';
+
+  // A Claude entry, when there is one, fills every field; you can still edit before saving.
+  if (claude) {
+    phonetic = claude.pronunciation || phonetic;
+    if (claude.partOfSpeech?.length) partsOfSpeech = claude.partOfSpeech;
+    fullDefinition = claude.definition || fullDefinition;
+    if (claude.examples?.length) examples = claude.examples.slice(0, 2);
+    if (claude.forms?.length) forms = Object.fromEntries(claude.forms.map(f => [f.partOfSpeech, f.form]));
+    if (claude.etymology) { autoEtym = claude.etymology; etymSource = '✨ Claude'; }
+    autoMnemonic = claude.mnemonic || '';
+  }
 
   resultEl.innerHTML = `
     <div style="margin-bottom:20px; padding-bottom:20px; border-bottom:1px solid var(--border);">
@@ -978,7 +1065,7 @@ function renderLookupForm(word, data, wiktEtym = '') {
 
     ${examples.length ? `
     <div style="margin-bottom:20px;">
-      <div class="section-label">Example Sentences (from dictionary)</div>
+      <div class="section-label">Example Sentences (from ${claude ? 'Claude' : 'dictionary'})</div>
       ${examples.map(e => `<div class="example-item">${escapeHtml(e)}</div>`).join('')}
     </div>` : ''}
 
@@ -999,13 +1086,13 @@ function renderLookupForm(word, data, wiktEtym = '') {
         Memory Hook
         <span style="color:var(--accent-purple); font-weight:400; text-transform:none; letter-spacing:0; font-size:0.78rem; margin-left:6px;">(write your own, or paste one from Claude)</span>
       </div>
-      <div style="background:rgba(139,124,248,0.07); border:1px dashed rgba(139,124,248,0.3); border-radius:var(--radius-sm); padding:12px 14px; font-size:0.82rem; color:var(--text-secondary); margin-bottom:10px; line-height:1.7;">
+      ${autoMnemonic ? '' : `<div style="background:rgba(139,124,248,0.07); border:1px dashed rgba(139,124,248,0.3); border-radius:var(--radius-sm); padding:12px 14px; font-size:0.82rem; color:var(--text-secondary); margin-bottom:10px; line-height:1.7;">
         💡 Open <strong style="color:var(--accent-blue);">claude.ai</strong> in another tab and paste:<br>
         <span style="color:var(--accent-gold); font-family:var(--font-mono); font-size:0.8rem;">"Give me a vivid, story-based mnemonic for '${escapeHtml(word)}' — like how 'maverick' came from a real rancher named Maverick who refused to brand his cattle."</span>
-      </div>
+      </div>`}
       <textarea id="lookup-mnemonic" class="settings-input" rows="4"
         placeholder="Paste your mnemonic here, or write one yourself…"
-        style="resize:vertical; line-height:1.6;"></textarea>
+        style="resize:vertical; line-height:1.6;">${escapeHtml(autoMnemonic)}</textarea>
     </div>
 
     <div style="display:flex; gap:10px;">
@@ -1082,6 +1169,7 @@ function renderManualEntry(word) {
 }
 
 function addCustomWord(wordData) {
+  wordData.updatedAt = Date.now();
   const idx = state.customWords.findIndex(w => w.id === wordData.id);
   if (idx !== -1) state.customWords[idx] = wordData;
   else state.customWords.push(wordData);
@@ -1208,6 +1296,7 @@ function init() {
   initLookupView();
   initSettingsView();
   initSyncView();
+  initEntrySettings();
   renderLearnView();
   updateHeaderStats();
 

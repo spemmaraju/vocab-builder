@@ -4,14 +4,17 @@ An interactive vocabulary builder with mnemonics, etymology, and spaced-practice
 
 ## Quick Start
 
+Open **https://vocab-builder-swart-pi.vercel.app** on any device: Mac, iPhone or iPad. There's nothing to run locally.
+
+To work on the app itself:
+
 ```bash
 cd vocab-builder
-python3 server.py
+python3 -m http.server 5000   # then open http://localhost:5000
+npm install && npm test        # run the tests
 ```
 
-Then open **http://localhost:5000** in your browser.
-
-> No dependencies needed — uses Python's built-in `http.server`.
+The local server serves everything except Claude entries, which need the Vercel function.
 
 ## On your phone (Home Screen app)
 
@@ -20,6 +23,10 @@ VocabForge installs as a Home Screen app once it's served over https (for exampl
 1. Open the app's address in Safari on your iPhone.
 2. Tap **Share → Add to Home Screen**.
 3. Open it from the new icon: it runs full screen, and Learn, Quiz and Ledger work offline.
+
+**Live address:** https://vocab-builder-swart-pi.vercel.app (Vercel republishes it whenever `main` changes).
+
+**iOS / macOS Shortcut:** point the Shortcut's URL at `https://vocab-builder-swart-pi.vercel.app/?lookup=WORD`, with the word in place of `WORD`. It opens straight into Lookup.
 
 The Home Screen app keeps its own saved data, separate from Safari, so paste your GitHub sync token into **Settings → Cross-Device Sync** inside the app once to pull your words.
 
@@ -67,28 +74,30 @@ The Home Screen app keeps its own saved data, separate from Safari, so paste you
 - Looked-up words are saved to your collection and appear in the Ledger
 
 ### Settings
-- Anthropic API key (stored locally in browser only)
+- Passcode for Claude word entries (the API key itself stays on the server)
 - Adjustable quiz timer (15–60 seconds)
 - Keyboard shortcuts reference
 - Reset all progress
 
 ---
 
-## Word Lookup Setup
+## Claude Word Entries Setup
 
-To enable AI-powered lookups for any word:
+With this set up, Lookup asks Claude Opus 5.5 for the full entry: definition, origin, pronunciation, a memory hook and two example sentences in different word forms. Without it, Lookup uses the free dictionary and Wiktionary as before.
 
-1. Get an API key from [console.anthropic.com](https://console.anthropic.com)
-2. Open the app → **Settings** → paste your `sk-ant-...` key → Save
-3. Go to **Lookup** → type any word → hit Look Up
+1. In Vercel, open the project's **Settings → Environment Variables** and add:
+   - `ANTHROPIC_API_KEY`: your key from the Anthropic Console
+   - `VF_PASSCODE`: any passcode you choose
+2. Redeploy once so the function picks them up.
+3. In the app, open **Settings → Claude Word Entries**, type the same passcode and tap Save. Do this once on each device.
 
-The server proxies the request to Anthropic's API. Your key is stored in browser localStorage only.
+The key never reaches the browser. The function at `api/entry.js` checks the passcode on every request, so nobody else can spend your credits. Each entry costs about 2 cents of API credit.
 
 ---
 
-## Pre-loaded Words (35)
+## Pre-loaded Words (43)
 
-Maverick · Abscond · Acrimony · Alacrity · Ambivalent · Ameliorate · Anachronism · Anomaly · Antipathy · Arduous · Astute · Audacious · Austere · Banal · Bellicose · Benevolent · Cacophony · Capricious · Cogent · Complacent · Copious · Credulous · Dauntless · Debacle · Deleterious · Didactic · Ebullient · Egregious · Ephemeral · Equanimity · Equivocate · Erudite · Euphemism · Exacerbate · Gregarious · Impecunious · Loquacious · Mendacious · Obsequious · Perfidious · Sanguine · Temerity
+Maverick · Abscond · Acrimony · Alacrity · Ambivalent · Ameliorate · Anachronism · Anomaly · Antipathy · Arduous · Astute · Audacious · Austere · Banal · Bellicose · Benevolent · Cacophony · Capricious · Cogent · Complacent · Copious · Credulous · Dauntless · Debacle · Deleterious · Didactic · Ebullient · Egregious · Ephemeral · Equanimity · Equivocate · Erudite · Euphemism · Exacerbate · Gregarious · Impecunious · Loquacious · Mendacious · Obsequious · Perfidious · Phlegmatic · Sanguine · Temerity
 
 ---
 
@@ -98,7 +107,10 @@ Maverick · Abscond · Acrimony · Alacrity · Ambivalent · Ameliorate · Anach
 vocab-builder/
 ├── index.html       # App shell
 ├── styles.css       # Dark theme styles
-├── server.py        # Local HTTP server + API proxy (no dependencies)
+├── api/entry.js     # Vercel function: asks Claude for a full word entry
+├── package.json     # Anthropic SDK for the function, and the test command
+├── vercel.json      # Gives the function up to 60 seconds
+├── tests/           # Tests for the function, sync merging and Lookup
 ├── manifest.webmanifest  # Home Screen app name, icon and full-screen setting
 ├── sw.js            # Service worker: offline copy of the app
 ├── icons/           # App icons (Home Screen, 192px, 512px)
