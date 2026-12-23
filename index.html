@@ -13,7 +13,7 @@
   <meta name="apple-mobile-web-app-title" content="VocabForge">
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
-  <link rel="stylesheet" href="styles.css?v=9">
+  <link rel="stylesheet" href="styles.css?v=10">
 </head>
 <body>
   <div id="app">
@@ -307,6 +307,18 @@
           </div>
 
           <div class="settings-group">
+            <h3>✨ Claude Word Entries</h3>
+            <p class="settings-description">
+              With a passcode saved, Lookup asks Claude for the full entry: definition, origin, pronunciation, a memory hook and two example sentences. Your API key stays on the server; this device only keeps the passcode.
+            </p>
+            <div style="display:flex; gap:8px;">
+              <input type="password" id="entry-passcode" class="search-input" placeholder="Passcode" autocomplete="off" style="flex:1;">
+              <button class="btn btn-primary" id="btn-entry-save">Save</button>
+            </div>
+            <div id="entry-status" style="font-size:0.85rem; margin-top:8px; color:var(--text-muted); min-height:1.2em;"></div>
+          </div>
+
+          <div class="settings-group">
             <h3>📖 About VocabForge</h3>
             <p class="settings-description" style="margin:0;">
               42 pre-loaded GRE-level words with real etymologies and vivid mnemonics.
@@ -327,7 +339,7 @@
     </main>
   </div>
 
-  <script src="js/data.js?v=9"></script>
-  <script src="js/app.js?v=9"></script>
+  <script src="js/data.js?v=10"></script>
+  <script src="js/app.js?v=10"></script>
 </body>
 </html>
