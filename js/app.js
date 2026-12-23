@@ -307,6 +307,17 @@ function switchView(viewName) {
   if (viewName === 'quiz' && !state.quiz.active) renderQuizStart();
 }
 
+// Pull other devices' changes and redraw. Skipped mid-quiz, and at most every 15 seconds.
+let lastPullAt = 0;
+async function pullAndRefresh() {
+  if (!getSyncToken() || state.quiz.active) return false;
+  if (Date.now() - lastPullAt < 15000) return false;
+  lastPullAt = Date.now();
+  const pulled = await syncPull();
+  if (pulled) { updateHeaderStats(); renderLearnView(); renderLedger(); }
+  return pulled;
+}
+
 // ─── Header Stats ───
 function updateHeaderStats() {
   document.getElementById('stat-known').textContent = state.knownWords.size;
@@ -1177,7 +1188,10 @@ function addCustomWord(wordData) {
   syncPush();
   const newIdx = getAllWords().findIndex(w => w.id === wordData.id);
   if (newIdx !== -1) { state.currentWordIndex = newIdx; saveState(); }
-  showToast(`"${wordData.word}" added to your collection!`, 'success');
+  showToast(getSyncToken()
+    ? `"${wordData.word}" added to your collection!`
+    : `"${wordData.word}" saved on this device only. Add your sync token in Settings to send it to your other devices.`,
+    getSyncToken() ? 'success' : '');
   switchView('learn');
   renderLearnView();
 }
@@ -1300,12 +1314,13 @@ function init() {
   renderLearnView();
   updateHeaderStats();
 
-  // On startup, pull from Gist and refresh views if new data arrived
-  if (getSyncToken() && getSyncGistId()) {
-    syncPull().then(pulled => {
-      if (pulled) { updateHeaderStats(); renderLearnView(); renderLedger(); }
-    });
-  }
+  // Pull from the Gist on startup, and again whenever the app comes back to the
+  // front: an iPhone Home Screen app resumes without reloading, so a word added
+  // on the Mac would otherwise not appear until the app was closed and reopened.
+  pullAndRefresh();
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') pullAndRefresh();
+  });
 
   // Add progress bar to word card
   const wordNav = document.querySelector('.word-nav');
