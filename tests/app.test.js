@@ -106,3 +106,18 @@ test("no pull without a sync token, or during a quiz", async () => {
   store.vf_sync_token = "t"; state.quiz.active = true;
   assert.equal(await pullAndRefresh(), false);
 });
+
+test("with only a passcode, sync goes through the app's server", async () => {
+  const { state, pullAndRefresh, ctx, store } = loadApp();
+  store.vf_entry_passcode = "open-sesame";
+  ctx.renderLearnView = ctx.renderLedger = ctx.updateHeaderStats = () => {};
+  const seen = [];
+  ctx.fetch = async (url, init) => {
+    seen.push({ url, body: JSON.parse(init.body) });
+    return { ok: true, json: async () => ({ data: { customWords: [{ id: "lookup_laconic", word: "laconic", updatedAt: 1 }] } }) };
+  };
+  assert.equal(await pullAndRefresh(), true);
+  assert.equal(seen[0].url, "api/sync");
+  assert.equal(seen[0].body.action, "pull");
+  assert.ok(state.customWords.some(w => w.word === "laconic"));
+});

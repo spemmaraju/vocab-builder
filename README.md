@@ -93,6 +93,16 @@ With this set up, Lookup asks Claude Opus 5.5 for the full entry: definition, or
 
 The key never reaches the browser. The function at `api/entry.js` checks the passcode on every request, so nobody else can spend your credits. Each entry costs about 2 cents of API credit.
 
+## Sync Setup
+
+Sync also runs through the server, so the passcode above is all a device needs.
+
+1. In Vercel, add one more environment variable:
+   - `VF_GIST_TOKEN`: a GitHub token with only the `gist` scope
+2. Redeploy once.
+
+`api/sync.js` checks the passcode, then reads and writes the private Gist that holds `vocabforge-sync.json` (it creates one if none exists). The GitHub token never reaches the browser. A copy of VocabForge without a passcode can still sync with its own token in Settings, as before.
+
 ---
 
 ## Pre-loaded Words (43)
