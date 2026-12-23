@@ -125,48 +125,34 @@ async function resolveGistId(token, gistBody) {
   return data.id;
 }
 
-async function syncPush() {
-  const token = getSyncToken();
-  if (!token) return;
-  // Merge what other devices saved first, so this push doesn't overwrite it.
-  if (getSyncGistId()) await syncPull();
-  const payload = {
-    version: 1,
-    lastUpdated: new Date().toISOString(),
-    seenWords:    [...state.seenWords],
-    knownWords:   [...state.knownWords],
-    knownChangedAt: state.knownChangedAt,
-    customWords:  state.customWords,
-    totalXP:      state.totalXP,
-    globalStreak: state.globalStreak,
-    quizScores:   state.quizScores
-  };
-  const gistBody = {
-    description: 'VocabForge sync data',
-    public: false,
-    files: { [GIST_FILENAME]: { content: JSON.stringify(payload, null, 2) } }
-  };
-  try {
-    setSyncStatus('Syncing…', 'var(--text-muted)');
-    const gistId = await resolveGistId(token, gistBody);
-    if (!gistId) { setSyncStatus('⚠ Sync failed — check your token', '#e25555'); return; }
-    // If resolveGistId just created it (POST), it already has the right content — just update status
-    if (gistId === getSyncGistId() && payload) {
-      const resp = await fetch(`https://api.github.com/gists/${gistId}`, {
-        method: 'PATCH',
-        headers: { Authorization: `token ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify(gistBody)
-      });
-      if (!resp.ok) { setSyncStatus('⚠ Sync failed — check your token', '#e25555'); return; }
-    }
-    setSyncStatus('✓ Synced ' + new Date().toLocaleTimeString(), 'var(--accent-teal)');
-  } catch { setSyncStatus('⚠ Sync error — check network', '#e25555'); }
+// Sync goes through the app's server (api/sync) when a passcode is saved: the GitHub
+// token then lives only on Vercel. A device with its own GitHub token and no passcode
+// still talks to GitHub directly, as before.
+function hasSync() { return !!(getEntryPasscode() || getSyncToken()); }
+
+async function serverSync(action, data) {
+  const resp = await fetch('api/sync', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action, passcode: getEntryPasscode(), data })
+  });
+  const out = await resp.json().catch(() => ({}));
+  if (!resp.ok) { const e = new Error(out.error || 'Sync failed.'); e.status = resp.status; throw e; }
+  return out;
 }
 
-async function syncPull() {
+// Use the server when a passcode is saved. If the server isn't set up for sync yet (503)
+// and this device has its own GitHub token, fall back to talking to GitHub directly.
+async function viaServer(action, data) {
+  if (!getEntryPasscode()) return { used: false };
+  try { return { used: true, out: await serverSync(action, data) }; }
+  catch (e) { if (e.status === 503 && getSyncToken()) return { used: false }; throw e; }
+}
+
+async function readRemote() {
+  const server = await viaServer('pull');
+  if (server.used) return server.out.data || null;
   const token = getSyncToken();
-  if (!token) return false;
-  // Discover gist id if not set yet
   let gistId = getSyncGistId();
   if (!gistId) {
     try {
@@ -180,23 +166,67 @@ async function syncPull() {
       }
     } catch {}
   }
-  if (!gistId) return false;
+  if (!gistId) return null;
+  const resp = await fetch(`https://api.github.com/gists/${gistId}`, {
+    headers: { Authorization: `token ${token}` }
+  });
+  if (!resp.ok) throw new Error('Could not reach sync Gist');
+  const gist = await resp.json();
+  const content = gist.files?.[GIST_FILENAME]?.content;
+  return content ? JSON.parse(content) : null;
+}
+
+async function writeRemote(payload) {
+  if ((await viaServer('push', payload)).used) return;
+  const token = getSyncToken();
+  const gistBody = {
+    description: 'VocabForge sync data',
+    public: false,
+    files: { [GIST_FILENAME]: { content: JSON.stringify(payload, null, 2) } }
+  };
+  const gistId = await resolveGistId(token, gistBody);
+  if (!gistId) throw new Error('check your token');
+  const resp = await fetch(`https://api.github.com/gists/${gistId}`, {
+    method: 'PATCH',
+    headers: { Authorization: `token ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(gistBody)
+  });
+  if (!resp.ok) throw new Error('check your token');
+}
+
+async function syncPush() {
+  if (!hasSync()) return;
+  // Merge what other devices saved first, so this push doesn't overwrite it.
+  await syncPull();
+  const payload = {
+    version: 1,
+    lastUpdated: new Date().toISOString(),
+    seenWords:    [...state.seenWords],
+    knownWords:   [...state.knownWords],
+    knownChangedAt: state.knownChangedAt,
+    customWords:  state.customWords,
+    totalXP:      state.totalXP,
+    globalStreak: state.globalStreak,
+    quizScores:   state.quizScores
+  };
+  try {
+    setSyncStatus('Syncing…', 'var(--text-muted)');
+    await writeRemote(payload);
+    setSyncStatus('✓ Synced ' + new Date().toLocaleTimeString(), 'var(--accent-teal)');
+  } catch (e) { setSyncStatus('⚠ Sync failed: ' + (e.message || 'check network'), '#e25555'); }
+}
+
+async function syncPull() {
+  if (!hasSync()) return false;
   try {
     setSyncStatus('Fetching…', 'var(--text-muted)');
-    const resp = await fetch(`https://api.github.com/gists/${gistId}`, {
-      headers: { Authorization: `token ${token}` }
-    });
-    if (!resp.ok) { setSyncStatus('⚠ Could not reach sync Gist', '#e25555'); return false; }
-    const gist    = await resp.json();
-    const content = gist.files?.[GIST_FILENAME]?.content;
-    if (!content) return false;
-    const remote  = JSON.parse(content);
+    const remote = await readRemote();
+    if (!remote) { setSyncStatus('✓ Synced ' + new Date().toLocaleTimeString(), 'var(--accent-teal)'); return false; }
     // Merge: union of sets, max of numbers
     (remote.seenWords  || []).forEach(w => state.seenWords.add(w));
     mergeKnownWords(remote);
     if ((remote.totalXP      || 0) > state.totalXP)      state.totalXP      = remote.totalXP;
     if ((remote.globalStreak || 0) > state.globalStreak) state.globalStreak = remote.globalStreak;
-    // Merge custom words by id
     mergeCustomWords(remote.customWords || []);
     // Merge quiz scores (take max of correct/incorrect per word)
     Object.entries(remote.quizScores || {}).forEach(([id, sc]) => {
@@ -207,7 +237,7 @@ async function syncPull() {
     saveState();
     setSyncStatus('✓ Synced ' + new Date().toLocaleTimeString(), 'var(--accent-teal)');
     return true;
-  } catch { setSyncStatus('⚠ Sync error — check network', '#e25555'); return false; }
+  } catch (e) { setSyncStatus('⚠ Sync failed: ' + (e.message || 'check network'), '#e25555'); return false; }
 }
 
 // Known status: the most recent change wins, so un-marking a word carries to other devices.
@@ -243,8 +273,9 @@ function initSyncView() {
   const syncNowBtn = document.getElementById('btn-sync-now');
   if (!tokenInput || !saveBtn || !syncNowBtn) return;
 
-  if (getSyncToken()) setSyncStatus('Token saved. Press Sync Now to sync.', 'var(--text-muted)');
-  syncNowBtn.disabled = !getSyncToken();
+  if (getEntryPasscode()) setSyncStatus('Syncing through VocabForge with your passcode.', 'var(--text-muted)');
+  else if (getSyncToken()) setSyncStatus('Token saved. Press Sync Now to sync.', 'var(--text-muted)');
+  syncNowBtn.disabled = !hasSync();
 
   saveBtn.addEventListener('click', () => {
     const val = tokenInput.value.trim();
@@ -253,7 +284,7 @@ function initSyncView() {
       tokenInput.value = '';
       tokenInput.placeholder = '••••••••••••••••••••';
     }
-    syncNowBtn.disabled = !getSyncToken();
+    syncNowBtn.disabled = !hasSync();
     syncPush();
   });
 
@@ -310,7 +341,7 @@ function switchView(viewName) {
 // Pull other devices' changes and redraw. Skipped mid-quiz, and at most every 15 seconds.
 let lastPullAt = 0;
 async function pullAndRefresh() {
-  if (!getSyncToken() || state.quiz.active) return false;
+  if (!hasSync() || state.quiz.active) return false;
   if (Date.now() - lastPullAt < 15000) return false;
   lastPullAt = Date.now();
   const pulled = await syncPull();
@@ -962,6 +993,9 @@ function initEntrySettings() {
     if (val) localStorage.setItem(ENTRY_PASSCODE_KEY, val); else localStorage.removeItem(ENTRY_PASSCODE_KEY);
     input.value = '';
     hint.textContent = val ? 'Passcode saved. Lookups include a full entry from Claude.' : 'Passcode removed. Lookups use the dictionary only.';
+    const syncNowBtn = document.getElementById('btn-sync-now');
+    if (syncNowBtn) syncNowBtn.disabled = !hasSync();
+    if (val) syncPush().then(() => { updateHeaderStats(); renderLearnView(); renderLedger(); });
   });
 }
 
@@ -1188,10 +1222,10 @@ function addCustomWord(wordData) {
   syncPush();
   const newIdx = getAllWords().findIndex(w => w.id === wordData.id);
   if (newIdx !== -1) { state.currentWordIndex = newIdx; saveState(); }
-  showToast(getSyncToken()
+  showToast(hasSync()
     ? `"${wordData.word}" added to your collection!`
-    : `"${wordData.word}" saved on this device only. Add your sync token in Settings to send it to your other devices.`,
-    getSyncToken() ? 'success' : '');
+    : `"${wordData.word}" saved on this device only. Save your passcode in Settings to send it to your other devices.`,
+    hasSync() ? 'success' : '');
   switchView('learn');
   renderLearnView();
 }

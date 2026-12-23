@@ -2,13 +2,13 @@
    Network first, so a new version shows as soon as you're online; the saved copy
    is only used when the network fails. Requests to other sites (dictionary,
    Wiktionary, GitHub Gist sync) are left alone. */
-const CACHE = 'vocabforge-v11';
+const CACHE = 'vocabforge-v12';
 const APP_SHELL = [
   './',
   'index.html',
-  'styles.css?v=11',
-  'js/data.js?v=11',
-  'js/app.js?v=11',
+  'styles.css?v=12',
+  'js/data.js?v=12',
+  'js/app.js?v=12',
   'manifest.webmanifest',
   'icons/apple-touch-icon.png',
   'icons/icon-192.png',
