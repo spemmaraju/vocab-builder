@@ -24,7 +24,7 @@ function loadApp() {
   };
   vm.createContext(ctx);
   const code = fs.readFileSync("js/data.js", "utf8") + "\n" + fs.readFileSync("js/app.js", "utf8") +
-    "\n;globalThis.__t = { state, mergeKnownWords, mergeCustomWords, renderLookupForm, lookupWord, fetchClaudeEntry };";
+    "\n;globalThis.__t = { state, mergeKnownWords, mergeCustomWords, renderLookupForm, lookupWord, fetchClaudeEntry, pullAndRefresh };";
   vm.runInContext(code, ctx);
   return { ...ctx.__t, ctx, elements, store };
 }
@@ -88,4 +88,21 @@ test("a refused passcode comes back as a readable message", async () => {
   const { ctx, fetchClaudeEntry } = loadApp();
   ctx.fetch = async () => ({ ok: false, json: async () => ({ error: "The passcode was refused. Check it in Settings." }) });
   await assert.rejects(fetchClaudeEntry("x", "bad"), /passcode was refused/);
+});
+
+test("coming back to the app pulls a word added on another device", async () => {
+  const { state, pullAndRefresh, ctx, store } = loadApp();
+  store.vf_sync_token = "t"; store.vf_sync_gist_id = "g";
+  const remote = { customWords: [{ id: "lookup_peripatetic", word: "peripatetic", definition: "travelling from place to place", mnemonic: "m", examples: [], updatedAt: 5 }] };
+  ctx.renderLearnView = ctx.renderLedger = ctx.updateHeaderStats = () => {}; // the stand-in page has no word card
+  ctx.fetch = async () => ({ ok: true, json: async () => ({ files: { "vocabforge-sync.json": { content: JSON.stringify(remote) } } }) });
+  assert.equal(await pullAndRefresh(), true);
+  assert.ok(state.customWords.some(w => w.word === "peripatetic"));
+});
+
+test("no pull without a sync token, or during a quiz", async () => {
+  const { state, pullAndRefresh, store } = loadApp();
+  assert.equal(await pullAndRefresh(), false);
+  store.vf_sync_token = "t"; state.quiz.active = true;
+  assert.equal(await pullAndRefresh(), false);
 });
