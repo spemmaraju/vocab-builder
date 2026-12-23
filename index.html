@@ -4,9 +4,16 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>VocabForge — Vocabulary Builder</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="theme-color" content="#0d0d1a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="VocabForge">
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
-  <link rel="stylesheet" href="styles.css?v=8">
+  <link rel="stylesheet" href="styles.css?v=9">
 </head>
 <body>
   <div id="app">
@@ -286,7 +293,7 @@
             <div style="margin-bottom:10px;">
               <label style="display:block; margin-bottom:6px; font-size:0.85rem; color:var(--text-secondary);">GitHub Token</label>
               <div style="display:flex; gap:8px;">
-                <input type="password" id="sync-token" class="search-input" placeholder="ghp_… (paste your token here)" autocomplete="off" style="flex:1; font-size:0.9rem;">
+                <input type="password" id="sync-token" class="search-input" placeholder="ghp_… (paste your token here)" autocomplete="off" style="flex:1;">
                 <button class="btn btn-primary" id="btn-sync-save">Save</button>
               </div>
               <p style="font-size:0.75rem; color:var(--text-muted); margin-top:6px; line-height:1.5;">
@@ -320,7 +327,7 @@
     </main>
   </div>
 
-  <script src="js/data.js?v=8"></script>
-  <script src="js/app.js?v=8"></script>
+  <script src="js/data.js?v=9"></script>
+  <script src="js/app.js?v=9"></script>
 </body>
 </html>

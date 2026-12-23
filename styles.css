@@ -922,4 +922,12 @@ a { color: var(--accent-gold); text-decoration: none; }
   .word-title { font-size: 2rem; }
   .quiz-answers { grid-template-columns: 1fr; }
   .ledger-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+  /* Five tabs don't fit on the narrowest phones: let the row scroll instead of overflowing */
+  .nav-tabs { overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .nav-tabs::-webkit-scrollbar { display: none; }
+  .nav-tab { flex-shrink: 0; }
+  /* iPhone zooms the page when a text box under 16px gets focus */
+  input, textarea, select, .settings-input, .search-input, .quiz-input { font-size: 16px; }
+  /* Keep content clear of the Home Screen bar on newer iPhones */
+  .app-main { padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
 }
