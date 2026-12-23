@@ -21,6 +21,10 @@ VocabForge installs as a Home Screen app once it's served over https (for exampl
 2. Tap **Share → Add to Home Screen**.
 3. Open it from the new icon: it runs full screen, and Learn, Quiz and Ledger work offline.
 
+**Live address:** https://vocab-builder-swart-pi.vercel.app (Vercel republishes it whenever `main` changes).
+
+**iOS / macOS Shortcut:** point the Shortcut's URL at `https://vocab-builder-swart-pi.vercel.app/?lookup=WORD`, with the word in place of `WORD`. It opens straight into Lookup.
+
 The Home Screen app keeps its own saved data, separate from Safari, so paste your GitHub sync token into **Settings → Cross-Device Sync** inside the app once to pull your words.
 
 ---
